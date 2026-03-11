@@ -205,6 +205,7 @@
             display: flex;
             gap: 15px;
             flex-wrap: wrap;
+            margin-bottom: 20px;
         }
 
         .btn-export {
@@ -220,6 +221,8 @@
             display: flex;
             align-items: center;
             gap: 10px;
+            flex: 1;
+            justify-content: center;
         }
 
         .btn-export:hover {
@@ -227,8 +230,8 @@
             transform: translateY(-2px);
         }
 
-        .btn-clear {
-            background: #f56565;
+        .btn-pdf {
+            background: #e53e3e;
             color: white;
             border: none;
             padding: 15px 30px;
@@ -237,10 +240,37 @@
             font-weight: 600;
             cursor: pointer;
             transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+            justify-content: center;
+        }
+
+        .btn-pdf:hover {
+            background: #c53030;
+            transform: translateY(-2px);
+        }
+
+        .btn-clear {
+            background: #718096;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+            justify-content: center;
         }
 
         .btn-clear:hover {
-            background: #e53e3e;
+            background: #4a5568;
             transform: translateY(-2px);
         }
 
@@ -258,6 +288,9 @@
             font-size: 14px;
         }
     </style>
+    <!-- Incluir biblioteca jsPDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.29/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
     <div class="container">
@@ -311,21 +344,27 @@
             </div>
 
             <div class="summary-card">
-                <h3>💰 Valor Total das Diárias</h3>
+                <h3>💰 Total das Diárias</h3>
                 <div class="summary-value" id="totalDiarias">R$ 0,00</div>
-                <div class="summary-label">somatório de todas as hospedagens</div>
+                <div class="summary-label">valor sem taxas</div>
             </div>
 
             <div class="summary-card">
                 <h3>📈 Total de Taxas (15%)</h3>
                 <div class="summary-value" id="totalTaxas">R$ 0,00</div>
-                <div class="summary-label">valor total das taxas</div>
+                <div class="summary-label">15% sobre diárias</div>
             </div>
 
             <div class="summary-card">
                 <h3>🍽️ Total de Consumos</h3>
                 <div class="summary-value" id="totalConsumos">R$ 0,00</div>
                 <div class="summary-label">consumos adicionais</div>
+            </div>
+
+            <div class="summary-card">
+                <h3>💵 TOTAL GERAL</h3>
+                <div class="summary-value" id="totalGeral">R$ 0,00</div>
+                <div class="summary-label">diárias + taxas + consumos</div>
             </div>
         </div>
 
@@ -360,8 +399,11 @@
             <button class="btn-export" onclick="exportarParaExcel()">
                 📥 Exportar para Excel
             </button>
+            <button class="btn-pdf" onclick="gerarPDF()">
+                📄 Gerar Relatório PDF
+            </button>
             <button class="btn-clear" onclick="limparTabela()">
-                🗑️ Limpar Todos os Registros
+                🗑️ Limpar Todos
             </button>
         </div>
 
@@ -380,7 +422,7 @@
             const data2 = new Date(checkout);
             const diffTime = Math.abs(data2 - data1);
             const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            return diffDays > 0 ? diffDays : 1; // Mínimo de 1 dia
+            return diffDays > 0 ? diffDays : 1;
         }
 
         // Função para formatar moeda
@@ -388,22 +430,24 @@
             return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
         }
 
-        // Função para formatar número
+        // Função para formatar número sem símbolo
         function formatarNumero(valor) {
-            return valor.toFixed(2);
+            return valor.toFixed(2).replace('.', ',');
         }
 
         // Função para atualizar resumos
         function atualizarResumos() {
             const totalHospedes = registros.length;
-            const totalDiarias = registros.reduce((acc, reg) => acc + reg.valorTotal, 0);
+            const totalDiarias = registros.reduce((acc, reg) => acc + (reg.dias * reg.valorDiaria), 0);
             const totalTaxas = registros.reduce((acc, reg) => acc + reg.taxas, 0);
             const totalConsumos = registros.reduce((acc, reg) => acc + reg.consumos, 0);
+            const totalGeral = registros.reduce((acc, reg) => acc + reg.valorTotal, 0);
 
             document.getElementById('totalHospedes').textContent = totalHospedes;
             document.getElementById('totalDiarias').textContent = formatarMoeda(totalDiarias);
             document.getElementById('totalTaxas').textContent = formatarMoeda(totalTaxas);
             document.getElementById('totalConsumos').textContent = formatarMoeda(totalConsumos);
+            document.getElementById('totalGeral').textContent = formatarMoeda(totalGeral);
         }
 
         // Função para adicionar registro
@@ -429,7 +473,7 @@
             // Calcular valores
             const dias = calcularDias(checkin, checkout);
             const valorDiarias = dias * valorDiaria;
-            const taxas = valorDiarias * 0.15; // 15%
+            const taxas = valorDiarias * 0.15;
             const valorTotal = valorDiarias + taxas + consumos;
 
             // Criar objeto de registro
@@ -542,7 +586,8 @@
             // Calcular totais
             const totalGeral = registros.reduce((acc, reg) => acc + reg.valorTotal, 0);
             csvContent += '\n';
-            csvContent += ';;;TOTAL GERAL;;;' + totalGeral.toFixed(2).replace('.', ',') + '\n';
+            csvContent += ';;;;;;;' + totalGeral.toFixed(2).replace('.', ',') + '\n';
+            csvContent += ';;;TOTAL GERAL (R$);;;;' + totalGeral.toFixed(2).replace('.', ',') + '\n';
 
             // Criar e baixar arquivo
             const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -557,9 +602,121 @@
             URL.revokeObjectURL(url);
         }
 
-        // Adicionar exemplo inicial (opcional)
+        // Função para gerar PDF
+        function gerarPDF() {
+            if (registros.length === 0) {
+                alert('Não há registros para gerar o relatório!');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({
+                orientation: 'landscape',
+                unit: 'mm',
+                format: 'a4'
+            });
+
+            // Título do relatório
+            doc.setFontSize(18);
+            doc.setTextColor(102, 126, 234);
+            doc.text('RELATÓRIO DE HOSPEDAGENS', 14, 15);
+            
+            doc.setFontSize(10);
+            doc.setTextColor(100, 100, 100);
+            doc.text(`Data do relatório: ${new Date().toLocaleDateString('pt-BR')} ${new Date().toLocaleTimeString('pt-BR')}`, 14, 22);
+            doc.text(`Total de registros: ${registros.length} hospedagem(ns)`, 14, 27);
+
+            // Preparar dados para a tabela
+            const dadosTabela = registros.map(reg => [
+                reg.nome,
+                new Date(reg.checkin).toLocaleDateString('pt-BR'),
+                new Date(reg.checkout).toLocaleDateString('pt-BR'),
+                reg.dias.toString(),
+                'R$ ' + reg.valorDiaria.toFixed(2).replace('.', ','),
+                'R$ ' + reg.taxas.toFixed(2).replace('.', ','),
+                'R$ ' + reg.consumos.toFixed(2).replace('.', ','),
+                'R$ ' + reg.valorTotal.toFixed(2).replace('.', ',')
+            ]);
+
+            // Configurar tabela
+            doc.autoTable({
+                head: [['Nome', 'Check-in', 'Check-out', 'Diárias', 'Valor Diária', 'Taxas (15%)', 'Consumos', 'Valor Total']],
+                body: dadosTabela,
+                startY: 35,
+                theme: 'grid',
+                styles: {
+                    fontSize: 8,
+                    cellPadding: 3,
+                    lineColor: [200, 200, 200],
+                    lineWidth: 0.1,
+                },
+                headStyles: {
+                    fillColor: [102, 126, 234],
+                    textColor: [255, 255, 255],
+                    fontSize: 9,
+                    fontStyle: 'bold',
+                },
+                alternateRowStyles: {
+                    fillColor: [245, 245, 245],
+                },
+                columnStyles: {
+                    0: { cellWidth: 40 },
+                    1: { cellWidth: 25 },
+                    2: { cellWidth: 25 },
+                    3: { cellWidth: 20 },
+                    4: { cellWidth: 25 },
+                    5: { cellWidth: 25 },
+                    6: { cellWidth: 25 },
+                    7: { cellWidth: 30 }
+                }
+            });
+
+            // Calcular totais para o resumo
+            const totalDiarias = registros.reduce((acc, reg) => acc + (reg.dias * reg.valorDiaria), 0);
+            const totalTaxas = registros.reduce((acc, reg) => acc + reg.taxas, 0);
+            const totalConsumos = registros.reduce((acc, reg) => acc + reg.consumos, 0);
+            const totalGeral = registros.reduce((acc, reg) => acc + reg.valorTotal, 0);
+
+            // Adicionar resumo financeiro
+            const finalY = doc.lastAutoTable.finalY + 10;
+            
+            doc.setFontSize(12);
+            doc.setTextColor(102, 126, 234);
+            doc.text('RESUMO FINANCEIRO', 14, finalY);
+
+            doc.setFontSize(10);
+            doc.setTextColor(0, 0, 0);
+            
+            const resumoY = finalY + 7;
+            doc.text(`Total das Diárias: R$ ${totalDiarias.toFixed(2).replace('.', ',')}`, 14, resumoY);
+            doc.text(`Total de Taxas (15%): R$ ${totalTaxas.toFixed(2).replace('.', ',')}`, 14, resumoY + 5);
+            doc.text(`Total de Consumos: R$ ${totalConsumos.toFixed(2).replace('.', ',')}`, 14, resumoY + 10);
+            
+            doc.setFontSize(12);
+            doc.setTextColor(102, 126, 234);
+            doc.setFontStyle('bold');
+            doc.text(`TOTAL GERAL: R$ ${totalGeral.toFixed(2).replace('.', ',')}`, 14, resumoY + 18);
+
+            // Adicionar rodapé
+            const pageCount = doc.internal.getNumberOfPages();
+            for(let i = 1; i <= pageCount; i++) {
+                doc.setPage(i);
+                doc.setFontSize(8);
+                doc.setTextColor(150, 150, 150);
+                doc.text(
+                    `Sistema de Gestão de Hospedagem - Página ${i} de ${pageCount} - Gerado em ${new Date().toLocaleString('pt-BR')}`,
+                    doc.internal.pageSize.width / 2,
+                    doc.internal.pageSize.height - 10,
+                    { align: 'center' }
+                );
+            }
+
+            // Salvar PDF
+            doc.save(`relatorio_hospedagens_${new Date().toISOString().slice(0,10)}.pdf`);
+        }
+
+        // Adicionar exemplo inicial
         window.onload = function() {
-            // Definir datas padrão para hoje e amanhã
             const hoje = new Date().toISOString().slice(0,10);
             const amanha = new Date(Date.now() + 86400000).toISOString().slice(0,10);
             
